@@ -25,7 +25,9 @@ try {
   page.on('dialog', async dialog=>{console.log('Game dialog:',dialog.message());await dialog.dismiss();});
   page.on('pageerror', err => console.error(err.message));
   page.setDefaultTimeout(180000);
-  await page.goto('https://maurisho.github.io/Ninja-PVP/', { waitUntil: 'domcontentloaded' });
+  const response = await page.goto('https://maurisho.github.io/Ninja-PVP/?test=' + process.env.GITHUB_RUN_ID, {waitUntil:'domcontentloaded'});
+  assert.match(await response.text(),/id="title-overlay" inert/,'Expected the published initialization fix');
+  await page.locator('#title-overlay:not([inert])').waitFor({timeout:90000});
   await page.waitForFunction(()=>Boolean(document.querySelector('#input-player-name')?.value),null,{timeout:60000});
   await page.locator('#input-player-name').fill('Ninja-' + role);
   if (role === 'host') {

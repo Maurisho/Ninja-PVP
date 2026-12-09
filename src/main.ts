@@ -268,6 +268,9 @@ class SombraSellosGame {
     updateFighterVisual(this.rivalVis, this.rival, this.camera, 0);
 
     this.setScreen('title');
+    const title = document.getElementById('title-overlay')!;
+    title.inert = false;
+    title.removeAttribute('aria-busy');
     this.syncWindowState();
     this.animate(0);
   }

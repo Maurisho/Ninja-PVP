@@ -3,6 +3,9 @@ on:
   push:
     branches: [test/pvp-two-networks]
   workflow_dispatch:
+concurrency:
+  group: public-duel-test
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
@@ -12,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { role: host, os: ubuntu-latest }
+          - { role: host, os: ubuntu-24.04 }
           - { role: guest, os: windows-latest }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12

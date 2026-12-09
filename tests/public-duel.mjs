@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 const role = process.argv[2];
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-timer-throttling'] });
-const page = await browser.newPage();
+const page = await browser.newPage({viewport:{width:720,height:480},deviceScaleFactor:1});
 try {
   const health = await page.request.get('https://maurisho-ninja-pvp.onrender.com/',{timeout:100000});
   console.log('Render health:',health.status(),await health.text());
@@ -46,11 +46,11 @@ try {
   await page.locator('#btn-lobby-ready').click();
   if (role === 'host') await page.locator('#btn-lobby-start').click();
   await page.locator('#hud-layer').waitFor({state:'visible'});
-  const limit = Date.now()+30000;
+  const limit = Date.now()+90000;
   while (receivedStates < 5 && Date.now()<limit) await new Promise(resolve=>setTimeout(resolve,200));
   assert.ok(receivedStates >= 5,'Expected live opponent state from Render');
   console.log(role + ' entered duel and received ' + receivedStates + ' opponent updates');
-  await new Promise(resolve=>setTimeout(resolve,4000));
+  await new Promise(resolve=>setTimeout(resolve,30000));
 } catch(error) {
   console.error('Game screen:',(await page.locator('body').innerText()).slice(0,1200));
   throw error;

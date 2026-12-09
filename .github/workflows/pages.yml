@@ -1,0 +1,36 @@
+name: Publicar juego
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p site/dist
+          cp index.html LICENSES.txt site/
+          cp -r assets site/
+          npm install --no-save --package-lock=false esbuild@0.25.12 howler@2.2.4
+          ./node_modules/.bin/esbuild src/main.ts --bundle --format=esm --external:three --external:three/* --external:@dimforge/rapier3d-compat --outfile=site/dist/bundle.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

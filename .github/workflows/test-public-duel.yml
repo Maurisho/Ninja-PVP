@@ -1,0 +1,62 @@
+name: Two-network public PvP test
+on:
+  push:
+    branches: [test/pvp-two-networks]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  duel:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { role: host, os: ubuntu-latest }
+          - { role: guest, os: windows-latest }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save playwright@1.58.2
+      - run: npx playwright install chromium
+      - name: Open hosted room
+        if: matrix.role == 'host'
+        run: |
+          node tests/public-duel.mjs host > host.log 2>&1 &
+          echo $! > host.pid
+          for i in {1..120}; do
+            test ! -s room.json || exit 0
+            kill -0 "$(cat host.pid)" || { cat host.log; exit 1; }
+            sleep 1
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: matrix.role == 'host'
+        with:
+          name: room
+          path: room.json
+          retention-days: 1
+      - name: Find room and play from Windows
+        if: matrix.role == 'guest'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..90}; do
+            gh run download "$GITHUB_RUN_ID" --name room && break
+            sleep 2
+          done
+          node tests/public-duel.mjs guest
+      - name: Verify Linux received guest movement
+        if: matrix.role == 'host'
+        run: |
+          for i in {1..230}; do
+            if grep -q 'entered duel and received' host.log; then cat host.log; sleep 6; exit 0; fi
+            kill -0 "$(cat host.pid)" || break
+            sleep 1
+          done
+          cat host.log
+          exit 1

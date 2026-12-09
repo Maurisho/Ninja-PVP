@@ -68,11 +68,9 @@ export class PrivateRoomSession {
   private lastMatchId: string | null = null;
   private msgSeq = 0;
 
-  private channel: BroadcastChannel | null = null;
+  private socket: WebSocket;
   private callbacks: NetCallbacks;
-  private storageHandler: ((ev: StorageEvent) => void) | null = null;
   private unloadHandler: (() => void) | null = null;
-  private storageKey: string;
   private heartbeatInterval: number | null = null;
   private disposed = false;
 
@@ -83,7 +81,6 @@ export class PrivateRoomSession {
     this.joinedAt = Date.now();
     this.peerId = `${role}_${Math.random().toString(36).slice(2, 8)}`;
     this.callbacks = callbacks;
-    this.storageKey = `sombra_sellos_room_${this.roomCode}`;
 
     this.members.set(this.peerId, {
       id: this.peerId,
@@ -94,37 +91,19 @@ export class PrivateRoomSession {
       lastSeen: Date.now(),
     });
 
-    // Layer 1: BroadcastChannel (fast, zero-latency cross-tab same-origin PVP)
-    if (typeof BroadcastChannel !== 'undefined') {
-      try {
-        this.channel = new BroadcastChannel(`sombra-sellos-${this.roomCode}`);
-        this.channel.onmessage = (ev: MessageEvent) => {
-          this.handleMessage(ev.data as NetMessage);
-        };
-      } catch {
-        this.channel = null;
-      }
-    }
-
-    // Layer 2: localStorage event relay fallback
-    this.storageHandler = (ev: StorageEvent) => {
-      if (ev.key !== this.storageKey || !ev.newValue) return;
-      try {
-        const msg = JSON.parse(ev.newValue) as NetMessage;
-        this.handleMessage(msg);
-      } catch {
-        // Ignore malformed messages
-      }
+    const endpoint = new URL('wss://maurisho-ninja-pvp.onrender.com');
+    endpoint.search = new URLSearchParams({ room: this.roomCode, role, id: this.peerId }).toString();
+    this.socket = new WebSocket(endpoint);
+    this.socket.onopen = () => this.send({ type: 'hello', payload: this.getSelfPresence() });
+    this.socket.onmessage = event => this.handleMessage(JSON.parse(event.data));
+    this.socket.onclose = event => {
+      if (!this.disposed) window.alert(event.code === 1008 ? event.reason : 'Se perdió la conexión con la sala. Volvé al menú para reconectar.');
     };
-    window.addEventListener('storage', this.storageHandler);
 
     this.unloadHandler = () => {
       this.send({ type: 'leave' });
     };
     window.addEventListener('beforeunload', this.unloadHandler);
-
-    // Announce presence to existing members in the room
-    this.send({ type: 'hello', payload: this.getSelfPresence() });
 
     // Periodic heartbeat + stale peer pruning
     this.heartbeatInterval = window.setInterval(() => {
@@ -348,18 +327,7 @@ export class PrivateRoomSession {
       senderId: this.peerId,
       roomCode: this.roomCode,
     };
-    if (this.channel) {
-      try {
-        this.channel.postMessage(msg);
-      } catch {
-        // Ignore
-      }
-    }
-    try {
-      window.localStorage.setItem(this.storageKey, JSON.stringify({ ...msg, _t: Date.now() }));
-    } catch {
-      // Sandboxed iframe without localStorage
-    }
+    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(msg));
   }
 
   public dispose(): void {
@@ -370,14 +338,7 @@ export class PrivateRoomSession {
       window.clearInterval(this.heartbeatInterval);
       this.heartbeatInterval = null;
     }
-    if (this.channel) {
-      this.channel.close();
-      this.channel = null;
-    }
-    if (this.storageHandler) {
-      window.removeEventListener('storage', this.storageHandler);
-      this.storageHandler = null;
-    }
+    this.socket.close();
     if (this.unloadHandler) {
       window.removeEventListener('beforeunload', this.unloadHandler);
       this.unloadHandler = null;
